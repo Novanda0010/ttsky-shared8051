@@ -5,7 +5,7 @@ from cocotb.triggers import ClockCycles
 
 @cocotb.test()
 async def test_smoke(dut):
-    clock = Clock(dut.clk, 28, units="ns")  # ~35.7 MHz
+    clock = Clock(dut.clk, 40, units="ns")  # 25 MHz
     cocotb.start_soon(clock.start())
 
     dut.ena.value = 1
