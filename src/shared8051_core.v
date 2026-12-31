@@ -1,4 +1,7 @@
 `default_nettype wire
+/* verilator lint_off PINMISSING */
+/* verilator lint_off UNUSEDSIGNAL */
+/* verilator lint_off UNDRIVEN */
 
 // Generated from /home/bejowsl/8051_sky130_fix/design_with_masters.cdl
 // Baseline GDS: shared8051_patched.gds (SHA256 cfb17d4f3ce1efa64f2b771e1a3dd21b3af2058add07f05b9d2ff29fc36a5c99)
