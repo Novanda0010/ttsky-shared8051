@@ -1,27 +1,76 @@
-/*
- * Copyright (c) 2024 Your Name
- * SPDX-License-Identifier: Apache-2.0
- */
-
 `default_nettype none
 
-module tt_um_example (
-    input  wire [7:0] ui_in,    // Dedicated inputs
-    output wire [7:0] uo_out,   // Dedicated outputs
-    input  wire [7:0] uio_in,   // IOs: Input path
-    output wire [7:0] uio_out,  // IOs: Output path
-    output wire [7:0] uio_oe,   // IOs: Enable path (active high: 0=input, 1=output)
-    input  wire       ena,      // always 1 when the design is powered, so you can ignore it
-    input  wire       clk,      // clock
-    input  wire       rst_n     // reset_n - low to reset
+// TODO: Ganti nama modul sesuai username GitHub sebelum push ke Tiny Tapeout,
+// contoh: tt_um_<github_user>_shared8051 (dan sesuaikan info.yaml: top_module).
+module tt_um_novanda0010_shared8051 (
+    input  wire [7:0] ui_in,    // host_wdata[7:0]
+    output wire [7:0] uo_out,   // multiplexed debug / host_rdata output
+    input  wire [7:0] uio_in,   // [6:0] host_addr, [7] host_we
+    output wire [7:0] uio_out,  // tied low (all uio used as inputs)
+    output wire [7:0] uio_oe,   // 8'b0000_0000 (input mode, no contention)
+    input  wire       ena,      // core run enable
+    input  wire       clk,      // 50 MHz system clock
+    input  wire       rst_n     // active-low reset
 );
 
-  // All output pins must be assigned. If not used, assign to 0.
-  assign uo_out  = ui_in + uio_in;  // Example: ou_out is the sum of ui_in and uio_in
-  assign uio_out = 0;
-  assign uio_oe  = 0;
+    wire        rst      = ~rst_n;
+    wire        host_we  = uio_in[7] & ena;
+    wire [6:0]  host_addr = uio_in[6:0];
+    wire [7:0]  host_wdata = ui_in;
 
-  // List all unused inputs to prevent warnings
-  wire _unused = &{ena, clk, rst_n, 1'b0};
+    wire [7:0]  host_rdata;
+    wire [7:0]  dbg_a;
+    wire [7:0]  dbg_b;
+    wire [15:0] dbg_pc;
+    wire [7:0]  dbg_psw;
+    wire        done;
+    wire        fault;
+    wire        retire;
+
+    // Debug output selector: tulis ui_in[2:0] ke host_addr 7'h7F dengan host_we=1
+    reg [2:0] dbg_sel;
+    always @(posedge clk) begin
+        if (rst) begin
+            dbg_sel <= 3'b000;
+        end else if (host_we && (host_addr == 7'h7F)) begin
+            dbg_sel <= host_wdata[2:0];
+        end
+    end
+
+    // Core instance
+    shared8051 u_core (
+        .clk        (clk),
+        .rst        (rst),
+        .run        (ena),
+        .host_we    (host_we && (host_addr != 7'h7F)),
+        .host_addr  (host_addr),
+        .host_wdata (host_wdata),
+        .host_rdata (host_rdata),
+        .dbg_a      (dbg_a),
+        .dbg_b      (dbg_b),
+        .dbg_pc     (dbg_pc),
+        .dbg_psw    (dbg_psw),
+        .done       (done),
+        .fault      (fault),
+        .retire     (retire)
+    );
+
+    reg [7:0] uo_mux;
+    always @(*) begin
+        case (dbg_sel)
+            3'b000: uo_mux = dbg_a;
+            3'b001: uo_mux = dbg_b;
+            3'b010: uo_mux = dbg_pc[7:0];
+            3'b011: uo_mux = dbg_pc[15:8];
+            3'b100: uo_mux = dbg_psw;
+            3'b101: uo_mux = host_rdata;
+            3'b110: uo_mux = {5'b00000, retire, fault, done};
+            default: uo_mux = dbg_a;
+        endcase
+    end
+
+    assign uo_out  = uo_mux;
+    assign uio_out = 8'b0000_0000;
+    assign uio_oe  = 8'b0000_0000;
 
 endmodule
